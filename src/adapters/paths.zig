@@ -1,30 +1,17 @@
 const std = @import("std");
-const m = @import("model.zig");
+const core = @import("core");
+const m = core.model;
+const component = core.paths.component;
+pub const relative = core.paths.relative;
 const Text = m.Text;
 const Dir = std.Io.Dir;
 const Io = std.Io;
 const windows = @import("builtin").os.tag == .windows;
 const separators = if (windows) "/\\" else "/";
 
-fn component(name: Text) bool {
-    if (name.len == 0 or m.eq(name, ".") or m.eq(name, "..") or std.ascii.eqlIgnoreCase(name, ".git")) return false;
-    if (std.mem.findAny(u8, name, ":/\\\x00") != null) return false;
-    if (name[name.len-1] == ' ' or name[name.len-1] == '.') return false;
-    const stem = name[0..std.mem.findScalar(u8, name, '.') orelse name.len];
-    for ([_]Text{"con", "aux", "prn", "nul", "conin$", "conout$"}) |reserved| if (std.ascii.eqlIgnoreCase(stem, reserved)) return false;
-    if (stem.len == 4 and (std.ascii.startsWithIgnoreCase(stem, "com") or std.ascii.startsWithIgnoreCase(stem, "lpt")) and std.ascii.isDigit(stem[3])) return false;
-    return true;
-}
-
-pub fn relative(path: Text) bool {
-    var parts = std.mem.splitScalar(u8, path, '/');
-    while (parts.next()) |name| if (!component(name)) return false;
-    return true;
-}
-
 pub fn child(io: Io, parent: Dir, name: Text) !Dir {
-    if (!component(name) or (try parent.statFile(io, name, .{.follow_symlinks=false})).kind != .directory) return error.UnsafeDirectory;
-    return parent.openDir(io, name, .{.iterate=true, .follow_symlinks=false});
+    if (!component(name) or (try parent.statFile(io, name, .{ .follow_symlinks = false })).kind != .directory) return error.UnsafeDirectory;
+    return parent.openDir(io, name, .{ .iterate = true, .follow_symlinks = false });
 }
 
 /// User-supplied CLI paths may start at a drive root; never follow a link
@@ -33,7 +20,7 @@ pub fn open(io: Io, path: Text, exclude: ?Dir) !Dir {
     const drive = std.fs.path.diskDesignator(path);
     const absolute = std.fs.path.isAbsolute(path);
     if (windows and ((drive.len != 0 and !absolute) or (absolute and drive.len != 2))) return error.UnsafeDirectory;
-    var dir = try Dir.cwd().openDir(io, if (absolute) path[0..drive.len+1] else ".", .{.iterate=true});
+    var dir = try Dir.cwd().openDir(io, if (absolute) path[0 .. drive.len + 1] else ".", .{ .iterate = true });
     errdefer dir.close(io);
     var parts = std.mem.tokenizeAny(u8, path[drive.len..], separators);
     while (parts.next()) |name| {
@@ -52,6 +39,40 @@ pub fn open(io: Io, path: Text, exclude: ?Dir) !Dir {
     return dir;
 }
 
+/// A project can be selected directly, through its conventional wiki/ child,
+/// or as a standalone Wiki with its own index or active directory.
+pub const Roots = struct {
+    wiki: Dir,
+    repo: Dir,
+    repo_path: Text,
+    nested: bool,
+
+    pub fn openSelected(a: m.Allocator, io: Io, path: Text) !Roots {
+        const selected = try open(io, path, null);
+        errdefer selected.close(io);
+        const real = try selected.realPathFileAlloc(io, ".", a);
+        const name = std.fs.path.basename(real);
+        if (if (windows) std.ascii.eqlIgnoreCase(name, "wiki") else m.eq(name, "wiki")) {
+            const parent = std.fs.path.dirname(real) orelse return error.UnsafeDirectory;
+            return .{ .wiki = selected, .repo = try open(io, parent, null), .repo_path = parent, .nested = true };
+        }
+        if (selected.statFile(io, "wiki", .{ .follow_symlinks = false })) |_| {
+            return .{ .wiki = try child(io, selected, "wiki"), .repo = selected, .repo_path = real, .nested = true };
+        } else |err| switch (err) {
+            error.FileNotFound => {},
+            else => return err,
+        }
+        if (try kind(io, selected, "index.md") != .file and try kind(io, selected, "active") != .directory)
+            return error.MissingWiki;
+        return .{ .wiki = selected, .repo = selected, .repo_path = real, .nested = false };
+    }
+
+    pub fn close(self: Roots, io: Io) void {
+        self.wiki.close(io);
+        if (self.nested) self.repo.close(io);
+    }
+};
+
 pub fn kind(io: Io, root: Dir, path: Text) !?Io.File.Kind {
     if (!relative(path)) return null;
     var parts = std.mem.splitScalar(u8, path, '/');
@@ -59,14 +80,14 @@ pub fn kind(io: Io, root: Dir, path: Text) !?Io.File.Kind {
     var owned = false;
     defer if (owned) dir.close(io);
     while (parts.next()) |name| {
-        const stat = dir.statFile(io, name, .{.follow_symlinks=false}) catch |err| switch (err) {
+        const stat = dir.statFile(io, name, .{ .follow_symlinks = false }) catch |err| switch (err) {
             error.FileNotFound, error.NotDir => return null,
             else => return err,
         };
         if (stat.kind != .file and stat.kind != .directory) return null;
         if (parts.peek() == null) return stat.kind;
         if (stat.kind != .directory) return null;
-        const next = try dir.openDir(io, name, .{.follow_symlinks=false});
+        const next = try dir.openDir(io, name, .{ .follow_symlinks = false });
         if (owned) dir.close(io);
         owned = true;
         dir = next;
@@ -76,11 +97,11 @@ pub fn kind(io: Io, root: Dir, path: Text) !?Io.File.Kind {
 
 pub fn read(arena: m.Allocator, io: Io, parent: Dir, name: Text) !Text {
     if (!component(name) or try kind(io, parent, name) != .file) return error.UnsafeFile;
-    const file = try parent.openFile(io, name, .{.follow_symlinks=false});
+    const file = try parent.openFile(io, name, .{ .follow_symlinks = false });
     defer file.close(io);
     var buf: [4096]u8 = undefined;
     var reader = file.reader(io, &buf);
-    const bytes = try reader.interface.allocRemaining(arena, .limited(4*1024*1024));
+    const bytes = try reader.interface.allocRemaining(arena, .limited(4 * 1024 * 1024));
     if (!std.unicode.utf8ValidateSlice(bytes)) return error.NonUtf8;
     return if (m.starts(bytes, "\xef\xbb\xbf")) bytes[3..] else bytes;
 }
@@ -93,10 +114,10 @@ pub fn readPlan(arena: m.Allocator, io: Io, path: Text) !Text {
 
 pub fn output(io: Io, wiki: Dir, path: Text, data: Text) !void {
     const name = std.fs.path.basename(path);
-    if (!component(name) or (!std.ascii.endsWithIgnoreCase(name,".md") and !std.ascii.endsWithIgnoreCase(name,".json"))) return error.UnsafeOutput;
+    if (!component(name) or (!std.ascii.endsWithIgnoreCase(name, ".md") and !std.ascii.endsWithIgnoreCase(name, ".json"))) return error.UnsafeOutput;
     const dir = try open(io, std.fs.path.dirname(path) orelse ".", wiki);
     defer dir.close(io);
-    const file = try dir.createFile(io, name, .{.exclusive=true});
+    const file = try dir.createFile(io, name, .{ .exclusive = true });
     defer file.close(io);
     try file.writeStreamingAll(io, data);
 }

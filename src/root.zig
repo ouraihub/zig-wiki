@@ -1,5 +1,8 @@
-pub const model = @import("model.zig");
-pub const scan = @import("scan.zig");
-pub const report = @import("report.zig");
-pub const impact = @import("impact.zig");
-pub const paths = @import("paths.zig");
+const core = @import("core");
+const adapters = @import("adapters");
+
+pub const model = core.model;
+pub const scan = @import("use_cases").scan;
+pub const report = adapters.report;
+pub const impact = core.impact;
+pub const paths = adapters.paths;
