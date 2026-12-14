@@ -1,5 +1,9 @@
 # zig-wiki
 
+[中文接入指南](README_CN.md) · [Minimal project](examples/minimal-wiki/)
+
+Build with `zig build`, add `zig-out/bin` to `PATH`, then run `zig-wiki check --root examples/minimal-wiki --format json` from this checkout. Expect three files and no blocking findings. An empty `verified_by` is intentional in the example.
+
 Standalone Zig 0.17.1 checks for Markdown wiki repositories. It has no dependency on zigui or other repositories.
 
 ```sh
