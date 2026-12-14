@@ -1,8 +1,12 @@
 # zig-wiki
 
-[中文接入指南](README_CN.md) · [Minimal project](examples/minimal-wiki/)
+[MIT License](LICENSE)
 
-Build with `zig build`, add `zig-out/bin` to `PATH`, then run `zig-wiki check --root examples/minimal-wiki --format json` from this checkout. Expect three files and no blocking findings. An empty `verified_by` is intentional in the example.
+[在自己的项目里建哪三个文件？](docs/02-已有项目接入指南.md) · [中文指南](README_CN.md) · [Minimal project](examples/minimal-wiki/)
+
+Run **`zig-wiki init`** once, then **`zig-wiki check`** from the project containing `wiki/`. `zig-wiki impact` checks the latest commit; `--working-tree` includes pending files instead. `zig-wiki report --planned` reads `.zig-release/plan.json`. See `zig-wiki --help` and `zig-wiki --version`.
+
+To install from source, run `zig build` here and add `zig-out/bin` to `PATH`. Try `zig-wiki check --root examples/minimal-wiki --format json` from this checkout. Expect three files and no blocking findings. An empty `verified_by` is intentional in the example.
 
 Standalone Zig 0.17.1 checks for Markdown wiki repositories. It has no dependency on zigui or other repositories.
 

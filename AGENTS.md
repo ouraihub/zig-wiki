@@ -6,7 +6,7 @@ zig-wiki is an independent standard-library-only Zig 0.17.1 repository. Keep eve
 
 ## Safety contract
 
-The scanner is read-only. It scans only the selected Wiki, validates metadata paths relative to the project root, and resolves page links within that root without following links on disk. `impact` invokes Git with fixed arguments, captures bounded output, and never runs a shell or writes Git state. Reports are deterministic Markdown or JSON.
+The scanner is read-only. Only explicit `init` creates missing starter files; it never replaces existing content. The scanner validates metadata paths relative to the project root and resolves page links within that root without following links on disk. `impact` invokes Git with fixed arguments, captures bounded output, and never runs a shell or writes Git state. Reports are deterministic Markdown or JSON. Evidence must never override blocking findings.
 
 ## Validation
 

@@ -49,6 +49,25 @@ pub const Git = struct {
         return self.diffFixed(base, head, "--no-renames");
     }
 
+    pub fn latest(self: Git, working_tree: bool) !Diff {
+        const head = try self.resolve("HEAD") orelse return error.NoCommits;
+        if (working_tree) {
+            var result = Diff{ .head = head, .range = try std.fmt.allocPrint(self.arena, "{s}..WORKTREE", .{head}) };
+            const files = (try self.command(10, .{ "diff", "--name-status", "-z", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-relative", "--ignore-submodules=none", head, "--" }, false)).?;
+            try self.parseChanges(&result, files);
+            const extra = (try self.command(5, .{ "ls-files", "--others", "--exclude-standard", "--full-name", "-z" }, false)).?;
+            var it = std.mem.tokenizeScalar(u8, extra, 0);
+            while (it.next()) |path| try result.paths.append(self.arena, .{ .status = "?", .path = path });
+            return result;
+        }
+        const parent = try self.resolve(try std.fmt.allocPrint(self.arena, "{s}^1", .{head}));
+        if (parent == null) {
+            const shallow = (try self.command(2, .{ "rev-parse", "--is-shallow-repository" }, false)).?;
+            if (!m.eq(m.trim(std.mem.trimEnd(u8, shallow, "\n")), "false")) return error.IncompleteHistory;
+        }
+        return self.diffFixed(parent, head, "--find-renames");
+    }
+
     fn diffFixed(self: Git, base: ?Text, head: Text, renames: Text) !Diff {
         const fixed = if (base) |b| try std.fmt.allocPrint(self.arena, "{s}..{s}", .{ b, head }) else head;
         var result = Diff{ .head = head, .range = fixed };
@@ -59,6 +78,11 @@ pub const Git = struct {
             return result;
         }
         const data = (try self.command(10, .{ "diff", "--name-status", "-z", "--no-ext-diff", "--no-textconv", renames, "--no-relative", "--ignore-submodules=none", fixed, "--" }, false)).?;
+        try self.parseChanges(&result, data);
+        return result;
+    }
+
+    fn parseChanges(self: Git, result: *Diff, data: Text) !void {
         var tokens = std.mem.tokenizeScalar(u8, data, 0);
         while (tokens.next()) |status| {
             const path = tokens.next() orelse return error.BadGitOutput;
@@ -68,7 +92,6 @@ pub const Git = struct {
                 try result.paths.append(self.arena, .{ .status = status, .path = new });
             }
         }
-        return result;
     }
 
     pub fn hashes(self: Git, diff_range: Diff) !std.mem.TokenIterator(u8, .any) {

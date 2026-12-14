@@ -8,7 +8,7 @@ const Git = adapters.git.Git;
 const release_plan = @import("release_plan.zig");
 
 pub const scan = @import("scan.zig");
-pub const Command = enum { check, impact, report };
+pub const Command = enum { init, check, impact, report };
 pub const Options = struct {
     command: Command,
     root: m.Text = ".",
@@ -16,11 +16,15 @@ pub const Options = struct {
     output: ?m.Text = null,
     release: ?m.Text = null,
     as_json: bool = false,
+    dry_run: bool = false,
+    working_tree: bool = false,
+    evidence: ?m.Text = null,
 };
 
 const Report = struct { stdout: ?m.Text, blocked: bool };
 
 pub fn run(io: std.Io, arena: m.Allocator, options: Options) !Report {
+    if (options.command == .init) return .{ .stdout = try @import("initialize.zig").run(arena, io, options.root, options.dry_run), .blocked = false };
     const range = if (options.diff) |d| try Range.parse(d) else null;
     const roots = adapters.paths.Roots.openSelected(arena, io, options.root) catch return error.CannotOpenWiki;
     defer roots.close(io);
@@ -29,13 +33,13 @@ pub fn run(io: std.Io, arena: m.Allocator, options: Options) !Report {
     const git = Git{ .io = io, .arena = arena, .root = roots.repo_path };
     const fixed: ?Diff = if (options.release) |path| try release_plan.check(io, git, path, &result) else if (range) |r|
         git.diff(r) catch return error.CannotReadDiff
-    else
-        null;
+    else if (options.command == .impact) try git.latest(options.working_tree) else null;
     if (fixed) |changes| result.range = changes.range;
     if (fixed != null or options.command == .report) {
-        verify(git, &result, if (fixed) |changes| changes.head else null) catch return error.CannotReadVerification;
+        verify(git, &result, if (options.working_tree) null else if (fixed) |changes| changes.head else null) catch return error.CannotReadVerification;
     }
     if (fixed) |changes| try changes.analyze(&result);
+    if (options.evidence) |path| try @import("evidence.zig").apply(io, &result, path);
     const rendered = try adapters.report.render(&result, options.as_json);
     if (options.output) |path| {
         adapters.paths.output(io, roots.wiki, path, rendered) catch return error.CannotWriteReport;

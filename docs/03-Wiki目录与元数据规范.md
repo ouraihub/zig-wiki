@@ -1,5 +1,7 @@
 # 目录与元数据
 
+`zig-wiki init --dry-run` 可预览补全结果。重新执行 `init` 时，已有索引链接的默认概览、缺少的日志与维护指引可以补建；索引丢失时根据现有活动页重建。工具先校验拟生成的目录，不改已有页面。遇到自定义断链、无效元数据或冲突，先运行 `zig-wiki check` 修复。
+
 从 [minimal-wiki](../examples/minimal-wiki/) 复制结构。在工具仓库根运行 `zig-wiki check --root examples/minimal-wiki`，预期退出 0。
 
 - [wiki/index.md](../examples/minimal-wiki/wiki/index.md) 用普通 Markdown 链接登记每个 `active` 页面一次；另一个活动页的链接不能替代索引。归档页如果列入索引，该行以 `(historical)` 结尾。

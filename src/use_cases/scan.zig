@@ -8,6 +8,11 @@ const paths = @import("adapters").paths;
 /// repository handle, while finding paths remain relative to the Wiki.
 pub fn scan(io: std.Io, wiki_root: std.Io.Dir, repo_root: std.Io.Dir, nested: bool, out: *m.Result) !void {
     try collect(io, wiki_root, "", out);
+    try validate(io, repo_root, nested, out);
+}
+
+/// Validate the proposed tree before init writes any missing templates.
+pub fn validate(io: std.Io, repo_root: std.Io.Dir, nested: bool, out: *m.Result) !void {
     std.sort.heap(m.Page, out.pages.items, {}, lessByPath);
     for (out.pages.items) |p| {
         try links(io, repo_root, nested, p, out);
@@ -20,7 +25,7 @@ fn lessByPath(_: void, a: m.Page, b: m.Page) bool {
     return std.mem.lessThan(u8, a.path, b.path);
 }
 
-fn collect(io: std.Io, dir: std.Io.Dir, prefix: m.Text, out: *m.Result) !void {
+pub fn collect(io: std.Io, dir: std.Io.Dir, prefix: m.Text, out: *m.Result) !void {
     var it = dir.iterate();
     while (try it.next(io)) |entry| {
         if (std.ascii.eqlIgnoreCase(entry.name, ".git")) continue;
@@ -82,16 +87,12 @@ fn links(io: std.Io, repo_root: std.Io.Dir, nested: bool, page: m.Page, out: *m.
                 error.UnsafeLink => "",
                 else => return err,
             }) orelse continue;
-            if (!m.eq(target, ".") and try paths.kind(io, repo_root, target) == null) {
-                try out.add(.broken_links, page.path, no, .blocking, .high, "missing local link: {s}", .{raw});
-                continue;
-            }
-            const wiki_path = if (nested) blk: {
-                if (!m.starts(target, "wiki/")) continue;
-                break :blk target[5..];
-            } else target;
+            const wiki_path = if (!nested) target else if (m.starts(target, "wiki/")) target[5..] else "";
+            var found = false;
             for (out.pages.items) |*linked| {
-                if (!m.eq(linked.path, wiki_path) or m.eq(linked.path, page.path)) continue;
+                if (!m.eq(linked.path, wiki_path)) continue;
+                found = true;
+                if (m.eq(linked.path, page.path)) break;
                 if (is_index) {
                     if (linked.indexed) try out.invalid(page.path, no, "duplicate index entry: {s}", .{wiki_path});
                     linked.indexed = true;
@@ -101,6 +102,9 @@ fn links(io: std.Io, repo_root: std.Io.Dir, nested: bool, page: m.Page, out: *m.
                 }
                 if (is_index or page.current()) linked.inbound = true;
                 break;
+            }
+            if (!found and !m.eq(target, ".") and try paths.kind(io, repo_root, target) == null) {
+                try out.add(.broken_links, page.path, no, .blocking, .high, "missing local link: {s}", .{raw});
             }
         }
     }

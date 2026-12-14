@@ -51,7 +51,7 @@ pub const Diff = struct {
                         covered = true;
                         const why = if (i == 1) "contract_refs" else if (under) "directory ownership" else "code_refs";
                         try out.add(.affected_pages, page.path, ref.line, .advisory, .high, "{s} {s} matches {s}: {s}", .{ change.status, change.path, why, ref.value });
-                        if (!page.verified_head) try out.add(.stale_code_refs, page.path, ref.line, .advisory, .medium, "{s} changed; check against diff head before relying on this page", .{change.path});
+                        if (!page.verified_head) try out.changedReference(page.path, ref.line, change.path);
                         break;
                     }
                 }

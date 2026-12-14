@@ -73,6 +73,11 @@ pub const Finding = struct {
     detail: Text,
     confidence: Confidence,
     severity: Severity,
+    rule: ?enum { changed_reference, verification_claim } = null,
+    target: ?Text = null,
+    commit: ?Text = null,
+    command: ?Text = null,
+    evidence_matched: ?bool = null,
     pub fn lessThan(_: void, a: Finding, b: Finding) bool {
         if (!eq(a.path, b.path)) return std.mem.lessThan(u8, a.path, b.path);
         if (a.line != b.line) return a.line < b.line;
@@ -90,12 +95,28 @@ pub const Result = struct {
     blocked: bool = false,
     preview: ?Text = null,
     range: ?Text = null,
+    evidence: ?struct { reviewed: usize = 0, verified: usize = 0, outdated: usize = 0 } = null,
     pub fn add(self: *Result, section: Section, path: Text, line: usize, severity: Severity, confidence: Confidence, comptime fmt: Text, args: anytype) !void {
         const detail = try std.fmt.allocPrint(self.arena, fmt, args);
         const g = &self.groups[@backingInt(section)];
         if (g.items.len == 0 and section != .recommendations) try self.groups[@backingInt(Section.recommendations)].append(self.arena, .{ .path = @tagName(section), .line = 0, .severity = .advisory, .confidence = .medium, .detail = section.action() });
         try g.append(self.arena, .{ .path = path, .line = line, .detail = detail, .severity = severity, .confidence = confidence });
         if (severity == .blocking) self.blocked = true;
+    }
+    pub fn changedReference(self: *Result, page: Text, line: usize, target: Text) !void {
+        try self.add(.stale_code_refs, page, line, .advisory, .medium, "{s} changed; check against diff head before relying on this page", .{target});
+        const items_ = self.items(.stale_code_refs);
+        const issue = &items_[items_.len - 1];
+        issue.rule = .changed_reference;
+        issue.target = target;
+    }
+    pub fn verificationClaim(self: *Result, path: Text, commit: Text, command: Text) !void {
+        try self.add(.unverified, path, 0, .advisory, .high, "Verification trailer for {s} has no execution evidence: {s}", .{ commit, command });
+        const items_ = self.items(.unverified);
+        const issue = &items_[items_.len - 1];
+        issue.rule = .verification_claim;
+        issue.commit = commit;
+        issue.command = command;
     }
     pub fn invalid(self: *Result, path: Text, line: usize, comptime fmt: Text, args: anytype) !void {
         try self.add(.invalid_metadata, path, line, .blocking, .high, fmt, args);

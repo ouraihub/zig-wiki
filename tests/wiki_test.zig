@@ -45,6 +45,44 @@ const active_page =
     \\contract_refs: []
 ;
 
+test "init previews without writing and preserves edits across repeated runs" {
+    var f = Fixture.init();
+    defer f.deinit();
+    try f.write("src/main.zig", "// entry\n");
+    const a = f.arena.allocator();
+    const root = try f.tmp.dir.realPathFileAlloc(io, ".", a);
+    const preview = try use_cases.run(io, a, .{ .command = .init, .root = root, .dry_run = true });
+    try expect(std.mem.find(u8, preview.stdout.?, "Would create wiki/index.md") != null);
+    try expectEqual(null, try wiki.paths.kind(io, f.tmp.dir, "wiki"));
+    _ = try use_cases.run(io, a, .{ .command = .init, .root = root });
+    const result = try f.scan("wiki");
+    try expect(!result.blocked);
+    try expectEqual(@as(usize, 4), result.files);
+    try expectEqualStrings("src/main.zig", result.pages.items[0].code_refs.items[0].value);
+    try f.write("wiki/log.md", "# Project notes\n");
+    _ = try use_cases.run(io, a, .{ .command = .init, .root = root });
+    try expectEqualStrings("# Project notes\n", try f.tmp.dir.readFileAlloc(io, "wiki/log.md", a, .limited(256)));
+}
+
+test "partial init fills only missing starter files and rejects unrelated broken links" {
+    var f = Fixture.init();
+    defer f.deinit();
+    const a = f.arena.allocator();
+    const root = try f.tmp.dir.realPathFileAlloc(io, ".", a);
+    const index = "# Custom\n[Overview](active/overview.md)\n[History](log.md)\n";
+    try f.write("wiki/index.md", index ++ "[Other](missing.md)\n");
+    try std.testing.expectError(error.InvalidExistingWiki, use_cases.run(io, a, .{ .command = .init, .root = root }));
+    try expectEqual(null, try wiki.paths.kind(io, f.tmp.dir, "wiki/log.md"));
+    try f.write("wiki/index.md", index);
+    _ = try use_cases.run(io, a, .{ .command = .init, .root = root });
+    try expect(!(try f.scan("wiki")).blocked);
+    try expectEqualStrings(index, try f.tmp.dir.readFileAlloc(io, "wiki/index.md", a, .limited(512)));
+    try f.tmp.dir.deleteFile(io, "wiki/index.md");
+    try f.write("wiki/active/custom.md", active_page ++ "\ncode_refs: []\nsupersedes: []\n---\n");
+    _ = try use_cases.run(io, a, .{ .command = .init, .root = root });
+    try expect(!(try f.scan("wiki")).blocked);
+}
+
 test "scanner distinguishes missing local links and code references" {
     var fixture = Fixture.init();
     defer fixture.deinit();

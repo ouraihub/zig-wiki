@@ -32,14 +32,11 @@ pub fn render(result: *m.Result, as_json: bool) !m.Text {
         std.sort.heap(m.Finding, items, {}, m.Finding.lessThan);
         if (as_json) {
             try w.print(",\"{s}\":", .{@tagName(section)});
-            try std.json.Stringify.value(items, .{}, w);
+            try std.json.Stringify.value(items, .{ .emit_null_optional_fields = false }, w);
             continue;
         }
-        try w.print("\n## {s}\n\n", .{@tagName(section)});
-        if (items.len == 0) {
-            try w.writeAll("None.\n");
-            continue;
-        }
+        if (items.len == 0) continue;
+        try w.print("\n## {s} ({d})\n\n", .{ @tagName(section), items.len });
         try w.writeAll("| Path | Line | Severity | Confidence | Reason |\n| --- | ---: | --- | --- | --- |\n");
         for (items) |item| {
             try w.writeAll("| ");
@@ -48,6 +45,12 @@ pub fn render(result: *m.Result, as_json: bool) !m.Text {
             try escape(w, item.detail);
             try w.writeAll(" |\n");
         }
+    }
+    if (result.evidence) |e| {
+        if (as_json) {
+            try w.writeAll(",\"evidence\":");
+            try std.json.Stringify.value(e, .{}, w);
+        } else try w.print("\nEvidence: {d} reviewed, {d} verified, {d} outdated.\n", .{ e.reviewed, e.verified, e.outdated });
     }
     if (result.preview) |preview| {
         if (as_json) {

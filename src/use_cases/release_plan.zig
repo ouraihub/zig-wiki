@@ -130,7 +130,7 @@ fn checkTrailers(git: Git, path: Text, entry: Commit, data: ?adapters.git.Traile
         if (claim.len == 0) {
             try issue(out, path, "empty Verification trailer for {s}", .{entry.hash});
         } else {
-            try out.add(.unverified, path, 0, .advisory, .high, "Verification trailer for {s} has no execution evidence: {s}", .{ entry.hash, claim });
+            try out.verificationClaim(path, entry.hash, claim);
         }
     }
 }

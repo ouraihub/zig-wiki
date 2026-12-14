@@ -33,6 +33,9 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{.{ .name = "use_cases", .module = use_cases }},
     }) });
+    const options = b.addOptions();
+    options.addOption([]const u8, "version", @import("build.zig.zon").version);
+    exe.root_module.addOptions("cli_options", options);
     b.installArtifact(exe);
     const run = b.addRunArtifact(exe);
     run.step.dependOn(b.getInstallStep());
@@ -49,4 +52,12 @@ pub fn build(b: *std.Build) void {
         },
     }) });
     b.step("test", "Run wiki tests").dependOn(&b.addRunArtifact(tests).step);
+}
+
+/// Register a host-side tool; no dependency on the consumer's runtime modules.
+pub fn addWikiStep(b: *std.Build, dep: *std.Build.Dependency, options: struct { step_name: []const u8 = "wiki" }) void {
+    const run = b.addRunArtifact(dep.artifact("zig-wiki"));
+    run.setCwd(b.path("."));
+    run.addPassthruArgs();
+    b.step(options.step_name, "Manage the project Wiki (-- init|check|impact|report)").dependOn(&run.step);
 }
