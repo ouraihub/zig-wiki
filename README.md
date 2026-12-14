@@ -2,6 +2,8 @@
 
 [MIT License](LICENSE)
 
+Failed commands print a local log path on stderr. Run `zig-wiki logs` to list logs, `logs --last` to read the latest, `logs --open` to open their folder, or `logs --clean` to clear this tool's logs across projects. Logs include the working directory; review before sharing.
+
 [在自己的项目里建哪三个文件？](docs/02-已有项目接入指南.md) · [中文指南](README_CN.md) · [Minimal project](examples/minimal-wiki/)
 
 Run **`zig-wiki init`** once, then **`zig-wiki check`** from the project containing `wiki/`. `zig-wiki impact` checks the latest commit; `--working-tree` includes pending files instead. `zig-wiki report --planned` reads `.zig-release/plan.json`. See `zig-wiki --help` and `zig-wiki --version`.

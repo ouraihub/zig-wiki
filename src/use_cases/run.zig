@@ -21,7 +21,7 @@ pub const Options = struct {
     evidence: ?m.Text = null,
 };
 
-const Report = struct { stdout: ?m.Text, blocked: bool };
+const Report = struct { stdout: ?m.Text, blocked: bool, first_blocker: m.Text = "scan" };
 
 pub fn run(io: std.Io, arena: m.Allocator, options: Options) !Report {
     if (options.command == .init) return .{ .stdout = try @import("initialize.zig").run(arena, io, options.root, options.dry_run), .blocked = false };
@@ -41,11 +41,20 @@ pub fn run(io: std.Io, arena: m.Allocator, options: Options) !Report {
     if (fixed) |changes| try changes.analyze(&result);
     if (options.evidence) |path| try @import("evidence.zig").apply(io, &result, path);
     const rendered = try adapters.report.render(&result, options.as_json);
+    var report = Report{ .stdout = rendered, .blocked = result.blocked };
     if (options.output) |path| {
         adapters.paths.output(io, roots.wiki, path, rendered) catch return error.CannotWriteReport;
-        return .{ .stdout = null, .blocked = result.blocked };
+        report.stdout = null;
     }
-    return .{ .stdout = rendered, .blocked = result.blocked };
+    if (result.blocked) {
+        for (std.enums.values(m.Section)) |section| {
+            for (result.items(section)) |item| if (item.severity == .blocking) {
+                report.first_blocker = @tagName(section);
+                return report;
+            };
+        }
+    }
+    return report;
 }
 
 fn verify(git: Git, out: *m.Result, head: ?m.Text) !void {

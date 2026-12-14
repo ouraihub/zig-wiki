@@ -15,6 +15,7 @@ pub const Git = struct {
         const result = try std.process.run(self.arena, self.io, .{ .argv = &argv, .stdout_limit = .limited(8 * 1024 * 1024), .stderr_limit = .limited(65536) });
         if (result.term != .exited or result.term.exited != 0) {
             if (optional and result.term == .exited and result.term.exited == 1) return null;
+            @import("diagnostics").child("git", if (result.term == .exited) result.term.exited else 128, null, result.stderr);
             return error.GitFailed;
         }
         if (!std.unicode.utf8ValidateSlice(result.stdout)) return error.NonUtf8;

@@ -3,6 +3,11 @@ const std = @import("std");
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
+    const diagnostics = b.createModule(.{
+        .root_source_file = b.path("src/diagnostics.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
     const core = b.createModule(.{
         .root_source_file = b.path("src/core/root.zig"),
     });
@@ -10,6 +15,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("src/adapters/root.zig"),
         .imports = &.{.{ .name = "core", .module = core }},
     });
+    adapters.addImport("diagnostics", diagnostics);
     const use_cases = b.createModule(.{
         .root_source_file = b.path("src/use_cases/run.zig"),
         .imports = &.{
@@ -36,6 +42,7 @@ pub fn build(b: *std.Build) void {
     const options = b.addOptions();
     options.addOption([]const u8, "version", @import("build.zig.zon").version);
     exe.root_module.addOptions("cli_options", options);
+    exe.root_module.addImport("diagnostics", diagnostics);
     b.installArtifact(exe);
     const run = b.addRunArtifact(exe);
     run.step.dependOn(b.getInstallStep());
@@ -51,7 +58,9 @@ pub fn build(b: *std.Build) void {
             .{ .name = "use_cases", .module = use_cases },
         },
     }) });
-    b.step("test", "Run wiki tests").dependOn(&b.addRunArtifact(tests).step);
+    const test_step = b.step("test", "Run wiki tests");
+    test_step.dependOn(&b.addRunArtifact(tests).step);
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = diagnostics })).step);
 }
 
 /// Register a host-side tool; no dependency on the consumer's runtime modules.
