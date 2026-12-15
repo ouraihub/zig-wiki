@@ -1,6 +1,6 @@
 .{
     .name = .zig_wiki,
-    .version = "0.1.0",
+    .version = "0.2.0",
     .fingerprint = 0xeaa73fe51b8e82e1,
     .minimum_zig_version = "0.17.1",
     .paths = .{ "build.zig", "build.zig.zon", "src", "tests", "README.md", "AGENTS.md", "LICENSE" },
